@@ -36,6 +36,19 @@ const RESULT_KEYS = Object.freeze([
   "timing"
 ]);
 
+const ANCHOR_IDS = Object.freeze([
+  "asymmetrical-loop",
+  "lower-right-gap",
+  "returning-square"
+]);
+const CHARACTER_READINGS = Object.freeze(["character", "logo", "unsure"]);
+const TIMING_KEYS = Object.freeze([
+  "exposureStartedAt",
+  "exposureEndedAt",
+  "redrawEndedAt",
+  "completedAt"
+]);
+
 function iso(value) {
   const text = String(value || "");
   return Number.isFinite(Date.parse(text)) ? text : null;
@@ -43,11 +56,7 @@ function iso(value) {
 
 export function makeStudyResult(input) {
   const anchors = Array.isArray(input.redrawAnchors)
-    ? input.redrawAnchors.filter(value => [
-      "asymmetrical-loop",
-      "lower-right-gap",
-      "returning-square"
-    ].includes(value))
+    ? input.redrawAnchors.filter(value => ANCHOR_IDS.includes(value))
     : [];
   return {
     protocol: ICON_STUDY_PROTOCOL.version,
@@ -58,7 +67,7 @@ export function makeStudyResult(input) {
       ? input.choicePermutation.slice(0, 6).map(String)
       : [],
     silhouetteChoice: String(input.silhouetteChoice || ""),
-    characterReading: ["character", "logo", "unsure"].includes(input.characterReading)
+    characterReading: CHARACTER_READINGS.includes(input.characterReading)
       ? input.characterReading
       : "unsure",
     redrawAnchors: [...new Set(anchors)],
@@ -81,29 +90,51 @@ function duration(start, end) {
 }
 
 export function validateStudyResult(result) {
-  if (!result || Object.keys(result).some(key => !RESULT_KEYS.includes(key))) return false;
+  if (
+    !result
+    || typeof result !== "object"
+    || Array.isArray(result)
+    || Object.keys(result).some(key => !RESULT_KEYS.includes(key))
+  ) return false;
   if (
     result.protocol !== ICON_STUDY_PROTOCOL.version
     || result.stimulusId !== ICON_STUDY_PROTOCOL.stimulusId
     || result.stimulusDigest !== ICON_STUDY_PROTOCOL.stimulusDigest
-    || !result.session
+    || typeof result.session !== "string"
+    || !result.session.trim()
   ) return false;
   if (
     !Array.isArray(result.choicePermutation)
     || !Array.isArray(result.redrawAnchors)
     || !ICON_STUDY_PROTOCOL.choiceIds.includes(result.silhouetteChoice)
+    || !CHARACTER_READINGS.includes(result.characterReading)
+    || typeof result.franchiseRecall !== "string"
     || result.choicePermutation.length !== 6
     || new Set(result.choicePermutation).size !== 6
     || result.choicePermutation.some(id => !ICON_STUDY_PROTOCOL.choiceIds.includes(id))
+    || new Set(result.redrawAnchors).size !== result.redrawAnchors.length
+    || result.redrawAnchors.some(id => !ANCHOR_IDS.includes(id))
   ) return false;
-  if (!result.eligibility?.unbriefed || result.eligibility.visibilityRestarts !== 0) return false;
-  const timing = result.timing || {};
-  if (Object.values(timing).some(value => !iso(value))) return false;
+  if (
+    !result.eligibility
+    || typeof result.eligibility !== "object"
+    || result.eligibility.unbriefed !== true
+    || result.eligibility.visibilityRestarts !== 0
+  ) return false;
+  const timing = result.timing;
+  if (
+    !timing
+    || typeof timing !== "object"
+    || Array.isArray(timing)
+    || Object.keys(timing).some(key => !TIMING_KEYS.includes(key))
+    || TIMING_KEYS.some(key => !iso(timing[key]))
+  ) return false;
   if (
     duration(timing.exposureStartedAt, timing.exposureEndedAt)
       < ICON_STUDY_PROTOCOL.exposureMs
     || duration(timing.exposureEndedAt, timing.redrawEndedAt)
       < ICON_STUDY_PROTOCOL.redrawMs
+    || duration(timing.redrawEndedAt, timing.completedAt) < 0
   ) return false;
   return true;
 }

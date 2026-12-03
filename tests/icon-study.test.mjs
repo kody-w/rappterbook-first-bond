@@ -131,3 +131,52 @@ test("invalid choices and mixed digest fail validation", () => {
     session: "missing-arrays"
   }), false);
 });
+
+test("malformed timing, anchors, reading, and franchise recall are excluded without crashing", () => {
+  const valid = makeStudyResult(input("valid-session"));
+  const emptyTiming = { ...makeStudyResult(input("empty-timing")), timing: {} };
+  const reversedCompletion = {
+    ...makeStudyResult(input("reversed-completion")),
+    timing: {
+      ...valid.timing,
+      completedAt: "2026-07-12T12:00:10.000Z"
+    }
+  };
+  const bogusAnchors = {
+    ...makeStudyResult(input("bogus-anchors")),
+    redrawAnchors: ["bogus", "bogus", "bogus"]
+  };
+  const duplicateAnchors = {
+    ...makeStudyResult(input("dup-anchors")),
+    redrawAnchors: ["asymmetrical-loop", "asymmetrical-loop"]
+  };
+  const badReading = {
+    ...makeStudyResult(input("bad-reading")),
+    characterReading: "other"
+  };
+  const nullFranchise = {
+    ...makeStudyResult(input("null-franchise")),
+    franchiseRecall: null
+  };
+  for (const record of [
+    emptyTiming,
+    reversedCompletion,
+    bogusAnchors,
+    duplicateAnchors,
+    badReading,
+    nullFranchise
+  ]) {
+    assert.equal(validateStudyResult(record), false);
+  }
+  const aggregate = aggregateStudyResults([
+    valid,
+    emptyTiming,
+    reversedCompletion,
+    bogusAnchors,
+    duplicateAnchors,
+    badReading,
+    nullFranchise
+  ]);
+  assert.equal(aggregate.n, 1);
+  assert.deepEqual(aggregate.exclusions, { malformed: 6, duplicate: 0 });
+});
